@@ -1,0 +1,33 @@
+version: 0.0
+os: linux
+files:
+  - source: backend/
+    destination: /opt/bazarbd/backend
+  - source: frontend/index.html
+    destination: /opt/bazarbd/backend/public
+  - source: database/
+    destination: /opt/bazarbd/database
+  - source: deploy/bazarbd-backend.service
+    destination: /etc/systemd/system
+file_exists_behavior: OVERWRITE
+hooks:
+  ApplicationStop:
+    - location: deploy/scripts/stop.sh
+      timeout: 60
+      runas: root
+  BeforeInstall:
+    - location: deploy/scripts/before_install.sh
+      timeout: 300
+      runas: root
+  AfterInstall:
+    - location: deploy/scripts/after_install.sh
+      timeout: 300
+      runas: root
+  ApplicationStart:
+    - location: deploy/scripts/start.sh
+      timeout: 60
+      runas: root
+  ValidateService:
+    - location: deploy/scripts/validate.sh
+      timeout: 90
+      runas: root

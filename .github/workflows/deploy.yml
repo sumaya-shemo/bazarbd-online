@@ -1,0 +1,63 @@
+name: Deploy backend (CodeDeploy)
+
+# Runs only after CI succeeded on main (or manually)
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # OIDC - no long-lived AWS keys stored in GitHub
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+  S3_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+  CODEDEPLOY_APP: ${{ vars.CODEDEPLOY_APP || 'bazarbd-app' }}
+  CODEDEPLOY_GROUP: ${{ vars.CODEDEPLOY_GROUP || 'bazarbd-backend' }}
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Stamp version (visible in /api/version)
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          BASE=$(node -p "require('./backend/package.json').version")
+          echo "APP_VERSION=${BASE}-${SHORT}" | tee deploy-version.txt
+          # Written into the bundle; start.sh could also source it
+          echo "APP_VERSION=${BASE}-${SHORT}" > backend/.release
+
+      - name: Package revision
+        run: |
+          zip -r bazarbd-${{ github.sha }}.zip appspec.yml backend frontend/index.html database deploy \
+            -x "backend/node_modules/*" "backend/test/*"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload to S3
+        run: aws s3 cp bazarbd-${{ github.sha }}.zip s3://$S3_BUCKET/releases/bazarbd-${{ github.sha }}.zip
+
+      - name: Create CodeDeploy deployment
+        id: deploy
+        run: |
+          ID=$(aws deploy create-deployment \
+            --application-name "$CODEDEPLOY_APP" \
+            --deployment-group-name "$CODEDEPLOY_GROUP" \
+            --s3-location bucket=$S3_BUCKET,key=releases/bazarbd-${{ github.sha }}.zip,bundleType=zip \
+            --description "GitHub Actions ${{ github.sha }}" \
+            --query deploymentId --output text)
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for deployment
+        run: aws deploy wait deployment-successful --deployment-id ${{ steps.deploy.outputs.id }}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BazarBD Online</title>
+  <style>
+    body{font-family:system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem}
+    li{padding:.4rem 0;border-bottom:1px solid #ddd}
+    small{color:#666}
+  </style>
+</head>
+<body>
+  <h1>BazarBD Online</h1>
+  <p><small id="ver">loading…</small></p>
+  <ul id="list"></ul>
+  <script>
+    fetch("/api/version").then(r=>r.json()).then(v=>{
+      document.getElementById("ver").textContent = "version " + v.version + " · served by " + v.host;
+    });
+    fetch("/api/products").then(r=>r.json()).then(items=>{
+      document.getElementById("list").innerHTML =
+        items.map(p=>`<li>${p.name} — ৳${p.price}</li>`).join("");
+    });
+  </script>
+</body>
+</html>

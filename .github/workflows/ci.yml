@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  backend-test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_pass
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot_pass"
+          --health-interval=5s --health-timeout=3s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Unit tests
+        working-directory: backend
+        run: npm test
+
+      - name: Load schema and seed data (init.sh, run twice to prove it is idempotent)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USER: root
+          DB_PASSWORD: root_pass
+          DB_NAME: bazarbd
+        run: |
+          bash database/init.sh
+          bash database/init.sh
+          mysql -h127.0.0.1 -uroot -proot_pass -e "CREATE USER 'bazar'@'%' IDENTIFIED BY 'bazar_pass'; GRANT ALL ON bazarbd.* TO 'bazar'@'%';"
+
+      - name: Verify seed data
+        run: |
+          count=$(mysql -h127.0.0.1 -uroot -proot_pass -N -e "SELECT COUNT(*) FROM bazarbd.products")
+          echo "products: $count"
+          test "$count" -ge 10
+
+      - name: Smoke test against real database
+        working-directory: backend
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USER: bazar
+          DB_PASSWORD: bazar_pass
+          DB_NAME: bazarbd
+        run: |
+          node src/server.js &
+          sleep 3
+          curl -fsS localhost:3000/health
+          curl -fsS localhost:3000/health/db
+          curl -fsS localhost:3000/api/products | grep -q "Panjabi"
+          curl -fsS -X POST localhost:3000/api/orders \
+            -H 'Content-Type: application/json' \
+            -d '{"customer_id":1,"items":[{"product_id":1,"quantity":1}]}'
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t bazarbd-backend ./backend
+      - run: docker build -t bazarbd-frontend ./frontend

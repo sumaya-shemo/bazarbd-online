@@ -1,0 +1,19 @@
+[Unit]
+Description=BazarBD backend API
+After=network.target
+
+[Service]
+Environment=ENABLE_BURN=true
+Type=simple
+User=bazar
+WorkingDirectory=/opt/bazarbd/backend
+# Written at deploy time from SSM Parameter Store (never stored in the repo or AMI)
+EnvironmentFile=/etc/bazarbd.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
