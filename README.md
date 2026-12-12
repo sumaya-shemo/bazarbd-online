@@ -233,7 +233,8 @@ Destroy everything when finished: `terraform destroy -var="github_repo=..."`.
 cd backend && npm ci && npm test
 ```
 
-##Final Scene: Reflection##
+### Final Scene: Reflection
+
 **Reply to Rakib Bhai message**
 Dear Rakib Bhai,
 
