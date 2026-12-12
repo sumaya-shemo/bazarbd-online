@@ -182,7 +182,11 @@ flowchart TB
 ```
 
 
-# BazarBD Online
+*Part D: Hands-on Tasks — CI/CD & Terraform*
+
+**Task 6: Pipeline**
+
+CodePipeline: Source (GitHub via CodeStar connection) → Build (CodeBuild with buildspec.yml) → Deploy (CodeDeploy).
 
 A small three-tier shop: **Nginx + HTML frontend → Node.js/Express API → MySQL** (with seed data), built and deployed by **GitHub Actions**.
 
@@ -198,36 +202,15 @@ bazarbd-online/
 └── .github/workflows/  ci.yml (test) and deploy.yml (CodeDeploy)
 ```
 
-## Run locally
-
-```bash
-docker compose up --build
-# Shop:  http://localhost:8080
-# API:   http://localhost:3000/api/products
-```
-MySQL loads `schema.sql` then `seed.sql` automatically on first start
-(18 products, 5 categories, 5 customers, 4 orders). To re-seed: `docker compose down -v`.
-
-## API
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/health` | Liveness (no DB) - use for the ALB Target Group |
-| GET | `/health/db` | Readiness (checks MySQL) |
-| GET | `/api/version` | Version + instance hostname (great for zero-downtime demos) |
-| GET | `/api/categories` | Categories |
-| GET | `/api/products?category=&q=` | List / filter products |
-| GET | `/api/products/:id` | One product |
-| POST | `/api/orders` | `{"customer_id":1,"items":[{"product_id":1,"quantity":2}]}` (transactional, row-locked stock) |
-| GET | `/api/orders/:id` | Order with items |
-
+**Task 7:Zero downtime.** Change the API to return a version (e.g. v1 → v2). Run a curl loop printing the version and status code, trigger the pipeline, and show all 200s with the version switching.
+**Task 8: New instance gets the latest code.** After the deploy, raise desired capacity from 2 to 3. Show the new instance in the CodeDeploy deployment history and curl returning v2 from it.
 ## CI/CD with GitHub Actions
 
 **`ci.yml`** (every PR and push to `main`): spins up a MySQL 8 service, runs unit tests, loads `schema.sql` + `seed.sql`, verifies seed rows, starts the API and smoke-tests it against the real DB, then builds both Docker images.
 
 **`deploy.yml`** (after CI passes on `main`, or manual): zips `appspec.yml + backend + deploy`, uploads to S3, creates an AWS CodeDeploy deployment targeting your Auto Scaling Group, and waits for success. It stamps the version as `1.0.0-<git-sha>` so `/api/version` visibly changes after each release.
 
-### AWS setup (Terraform does the heavy lifting)
+### Task 9: Terraform. AWS setup (Terraform does the heavy lifting)
 ```bash
 cd terraform
 terraform init
@@ -250,10 +233,19 @@ Destroy everything when finished: `terraform destroy -var="github_repo=..."`.
 cd backend && npm ci && npm test
 ```
 
-## Notes
-- `/health` is DB-independent on purpose, so a database blip doesn't make the ALB kill every backend.
-- The server handles SIGTERM gracefully so in-flight requests finish during deployments and scale-in.
-- Change the sample passwords before any real use.
+##Final Scene: Reflection##
+**Reply to Rakib Bhai message**
+Dear Rakib Bhai,
 
-## About the `app/` folder
-`app/` and `.github/workflows/terraform.yml` are from an earlier version of this project. `backend/` + `frontend/` + `database/` supersede `app/` (same `/health`, `/api/version`, `/api/products` endpoints, now with a real MySQL schema and seed data), and the CodeDeploy bundle no longer uses `app/`. You can delete `app/` once you're happy.
+Thank you for your kind message. It made my week!
+
+Here is what changed since last Eid. Before, we had one server, so if it broke, the whole shop closed. Now we run at least two servers in two different locations, with a load balancer sending customers to whichever one is healthy.
+
+The system now takes care of itself. When many customers arrive, it adds servers automatically. When the rush ends, it removes them, so we only pay for what we use. If a server breaks, a new one replaces it within minutes, and nobody has to wake up at midnight. New features are also released safely: customers keep shopping while the update happens, and if something goes wrong, we can go back to the old version immediately.
+
+There is still room to improve. Our database is a single point we should protect with a backup copy and better scaling. We can add caching to make pages load faster, and later we could run in a second region as extra insurance.
+
+Thank you for trusting me. Happy Eid, and may all your sales be big!
+
+Warm regards,
+
